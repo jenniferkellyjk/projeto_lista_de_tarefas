@@ -14,16 +14,13 @@ interface TarefaAPI {
 
 function App() {
   const [tarefas, setTarefas] = useState<Tarefa[]>([
-    { id: 1, titulo: "Estudar React", concluida: false, selecionada: false },
-    { id: 2, titulo: "Estudar TypeScript", concluida: false, selecionada: false },
-    { id: 3, titulo: "Estudar HTML5 básico", concluida: true, selecionada: false },
-    { id: 4, titulo: "Estudar CSS3 básico", concluida: true, selecionada: false }
   ]);
 
   const [novaTarefa, setNovaTarefa] = useState("");
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
   
   const tarefasFiltradas = tarefas.filter(tarefa => tarefa.titulo.toLowerCase().includes(busca.toLowerCase()));
 
@@ -35,7 +32,7 @@ function App() {
           throw new Error('Erro ao buscar tarefas');
         }
         const data: TarefaAPI[] = await response.json();
-        const tarefasConvertidas = data.map(tarefa => ({
+        const tarefasConvertidas = data.slice(0, 20).map(tarefa => ({
           id: tarefa.id,
           titulo: tarefa.title,
           concluida: tarefa.completed,
@@ -44,6 +41,7 @@ function App() {
         setTarefas(tarefasConvertidas);
       } catch (error) {
         console.error('Erro ao buscar tarefas:', error);
+        setErro('Erro ao buscar tarefas');
       } finally {
         setCarregando(false);
       }
@@ -67,7 +65,7 @@ function App() {
         {mostrarFormulario && (
           <form>
           <input type="text" value={novaTarefa} onChange={(e) => setNovaTarefa(e.target.value)} placeholder="Nova atividade" />
-          <button type="submit" onClick={(e) => {
+          <button type="submit" onClick={async (e) => {
             e.preventDefault();
             if (novaTarefa.trim() !== "") {
               const novaTarefaObj: Tarefa = {
@@ -76,6 +74,21 @@ function App() {
                 concluida: false,
                 selecionada: false
               };
+              
+              const response = await fetch('https://jsonplaceholder.typicode.com/todos', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  title: novaTarefaObj.titulo,
+                  completed: false
+                })
+              });
+              if (!response.ok) {
+                throw new Error('Erro ao adicionar tarefa');
+              }
+
               setTarefas([novaTarefaObj,...tarefas]);
               setNovaTarefa("");
               setMostrarFormulario(false);
@@ -89,23 +102,55 @@ function App() {
         )}
 
         <div className="acoes">
+          
           <button onClick={() => setMostrarFormulario(true)}>
             Adicionar nova
           </button>
-          <button onClick={() => {
+          
+          <button onClick={async () => {
+            const tarefasSelecionadas = tarefas.filter(t => t.selecionada);
+            for (const tarefa of tarefasSelecionadas) {
+              const response = await fetch(`https://jsonplaceholder.typicode.com/todos/${tarefa.id}`, {
+                method: 'DELETE'
+              });
+              if (!response.ok) {
+                throw new Error('Erro ao excluir tarefa');
+              }
+            }
             setTarefas(tarefas.filter(t => !t.selecionada));
           }} >
             Excluir selecionados
           </button>
-          <button onClick={() => {
+
+          <button onClick={async () => {
+            const tarefasSelecionadas = tarefas.filter(t => t.selecionada);
+            for (const tarefa of tarefasSelecionadas) {
+              const response = await fetch(`https://jsonplaceholder.typicode.com/todos/${tarefa.id}`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  completed: true
+                })
+              });
+              if (!response.ok) {
+                throw new Error('Erro ao concluir tarefa');
+              }
+            }
             setTarefas(tarefas.map(t => 
               t.selecionada ? { ...t, concluida: true, selecionada: false } : t
             ));
           }} >
             Concluir selecionados
           </button>
+
         </div>
       </div>
+
+      {carregando && <p>Carregando tarefas...</p>}
+
+      {erro && <p className="erro">{erro}</p>}
 
       <h2>Atividades Pendentes</h2>
       <ul className="lista-tarefas-pendentes">
@@ -134,8 +179,6 @@ function App() {
           </li>
         ))}
       </ul>
-
-      {carregando && <p>Carregando tarefas...</p>}
 
       
     </div>
